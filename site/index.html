@@ -104,7 +104,7 @@ h2 small { font: 13px var(--sans); color: var(--muted); }
 .feed { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
 .fday { padding: 6px 16px; background: var(--tint); font-size: 13px; font-weight: 600; color: var(--muted); border-top: 1px solid var(--rule); }
 .fday:first-child { border-top: 0; border-radius: 10px 10px 0 0; }
-.frow { display: grid; grid-template-columns: 110px 140px 1fr; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--rule); align-items: baseline; }
+.frow { display: grid; grid-template-columns: 150px 150px 1fr; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--rule); align-items: baseline; }
 .frow .t { font-family: var(--serif); font-size: 15.5px; line-height: 1.35; }
 .frow .s { font-size: 13px; color: var(--muted); margin-top: 2px; }
 
@@ -148,6 +148,16 @@ table.list td.t { font-family: var(--serif); font-size: 15px; }
 .banner { background: var(--surface); border: 1px solid var(--rule); border-left: 5px solid var(--yellow); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; }
 .empty { color: var(--muted); padding: 14px 16px; }
 .hide { display: none !important; }
+details.sec > summary { list-style: none; cursor: pointer; }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary h2::before { content: "›"; display: inline-block; width: 18px; color: var(--blue); font-family: var(--sans); font-weight: 700;
+  transform: rotate(90deg); transition: transform .15s; }
+details.sec:not([open]) > summary h2::before { transform: rotate(0deg); }
+details.sec > summary:hover h2 { color: var(--forest); }
+details.sec > summary small a { position: relative; z-index: 1; }
+.cat.plain { color: var(--muted); font-weight: 600; text-transform: none; letter-spacing: 0; font-size: 12.5px; white-space: normal; }
+.cat.plain::before { display: none; }
+.frow .tab { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .loader { max-width: 520px; margin: 12vh auto 0; text-align: center; }
 .lmain { font-family: var(--serif); font-size: 22px; margin: 18px 0 6px; color: var(--ink); }
 .lsub { color: var(--muted); margin: 0; min-height: 1.5em; }
@@ -199,6 +209,7 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 24px 40px; font-size: 12.
   <a class="brand" href="#">DPU Monitor<span id="upd"></span></a>
   <nav class="links" id="nav">
     <a href="#" data-v="home">Overview</a>
+    <a href="#watchlist" data-v="watchlist">My watchlist</a>
     <a href="#activity" data-v="activity">Activity</a>
     <a href="#all" data-v="all">All dockets</a>
   </nav>
@@ -346,18 +357,18 @@ function card(c) {
 }
 
 function latestBlock() {
-  if (!D.feed.length) return '<p class="empty">No recent activity recorded yet.</p>';
+  if (!D.feed.length) return section("latest", "Since yesterday", "", '<p class="empty">No recent activity recorded yet.</p>');
   const newest = D.feed[0].date;
   const since = new Date(Date.now() - 864e5 * 1.6).toISOString().slice(0, 10);
   const items = D.feed.filter(e => e.date >= (newest < since ? newest : since));
   const label = newest < since ? `Most recent activity, ${mdy(newest)}` : "Since yesterday";
   const order = ["order", "new", "appeal", "notice", "memo", "approval"];
   const boxes = order.map(c => [c, items.filter(e => e.cat === c)]).filter(([, l]) => l.length);
-  return `<h2>${label} <small>${items.length} item${items.length === 1 ? "" : "s"}</small></h2>
+  return section("latest", label, `${items.length} item${items.length === 1 ? "" : "s"}`, `
     <div class="latest">${boxes.map(([c, l]) => `<div class="lbox"><h3>${cat(c)}<span class="muted">${l.length}</span></h3><ul>
       ${l.slice(0, 6).map(e => `<li>${tab(e.number, e.id)} ${esc(e.title.slice(0, 140))}${e.title.length > 140 ? "…" : ""}
         <div class="small muted">${esc(e.filer)}${e.date !== newest ? " · " + md(e.date) : ""}</div></li>`).join("")}
-      </ul>${l.length > 6 ? `<a class="more" href="#activity/${c}">All ${l.length} →</a>` : ""}</div>`).join("") || '<p class="empty">Nothing yet today.</p>'}</div>`;
+      </ul>${l.length > 6 ? `<a class="more" href="#activity/${c}">All ${l.length} →</a>` : ""}</div>`).join("") || '<p class="empty">Nothing yet today.</p>'}</div>`);
 }
 
 // Cards for the dockets in one of your lists, built from each docket's detail file.
@@ -374,43 +385,94 @@ async function listCards(ids) {
 }
 
 let gsel = "all", managing = false;
+// Collapsible sections; what you collapse is remembered in this browser.
+const CKEY = "dpumonitor:collapsed";
+function getCollapsed() { try { return JSON.parse(localStorage.getItem(CKEY) || "[]"); } catch { return []; } }
+function section(key, title, small, body) {
+  const closed = getCollapsed().includes(key);
+  return `<details class="sec" data-sec="${key}" ${closed ? "" : "open"}><summary><h2>${title}${small ? ` <small>${small}</small>` : ""}</h2></summary>${body}</details>`;
+}
+function wireSections() {
+  document.querySelectorAll("details.sec").forEach(d => d.addEventListener("toggle", () => {
+    const set = new Set(getCollapsed());
+    d.open ? set.delete(d.dataset.sec) : set.add(d.dataset.sec);
+    try { localStorage.setItem(CKEY, JSON.stringify([...set])); } catch {}
+  }));
+}
+
+// Every filing in your watchlisted dockets from the last `days` days, newest first.
+async function watchUpdates(days) {
+  const ids = getStars().filter(id => D.byId.has(id));
+  const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+  const details = await Promise.all(ids.map(id => j(`data/d/${id}.json`).catch(() => null)));
+  const out = [];
+  details.forEach((d, i) => { if (!d) return;
+    d.filings.forEach(f => { if (f[0] >= since) out.push({date: f[0], id: ids[i], number: d.number, type: f[2], filer: f[1], title: f[3], file: f[4][0] || null, cat: f[5], short: shortName(ids[i]) || d.title}); }); });
+  return out.sort((a, b) => b.date.localeCompare(a.date) || a.number.localeCompare(b.number));
+}
+function updateRows(list) {
+  let out = "", day = "";
+  for (const e of list) {
+    if (e.date !== day) { day = e.date; out += `<div class="fday">${mdy(day)} · ${ago(day)}</div>`; }
+    out += `<div class="frow"><div>${tab(e.number, e.id)}</div><div>${e.cat ? cat(e.cat) : `<span class="cat plain">${esc(e.type || "Filing")}</span>`}</div><div>
+      <div class="t">${e.file ? `<a href="${esc(e.file[1])}" target="_blank" rel="noopener">${esc(e.title || e.type)}</a>` : esc(e.title || e.type)}</div>
+      <div class="s">${esc(e.type)}${e.filer ? " · " + esc(e.filer) : ""} — ${esc(e.short.slice(0, 110))}${e.short.length > 110 ? "…" : ""}</div></div></div>`;
+  }
+  return `<div class="feed">${out}</div>`;
+}
+
 async function viewHome() {
   const m = D.meta;
   let h = "";
   if (!m.seed_done) h += `<div class="banner"><b>Still building.</b> The first runs read the whole File Room a few thousand dockets at a time. ${m.dockets || 0} dockets so far; this finishes on its own within about a day.</div>`;
-  if (D.news.length) h += `<h2 style="margin-top:6px">In the news <small>headlines and links only</small></h2>
+  if (D.news.length) h += section("news", "In the news", "headlines and links only", `
     <div class="lbox"><ul class="newslist">${D.news.slice(0, 6).map(n =>
       `<li><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="small muted">${esc(n.source)} · ${md(n.date)}</span></li>`).join("")}</ul>
       ${D.news.length > 6 ? `<details><summary class="small" style="cursor:pointer;margin-top:6px">${D.news.length - 6} more</summary><ul class="newslist">${D.news.slice(6, 40).map(n =>
-        `<li><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="small muted">${esc(n.source)} · ${md(n.date)}</span></li>`).join("")}</ul></details>` : ""}</div>`;
-  const mainCol = latestBlock();
-  let side = "";
+        `<li><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="small muted">${esc(n.source)} · ${md(n.date)}</span></li>`).join("")}</ul></details>` : ""}</div>`);
+  h += latestBlock();
 
+  // Your watchlist: only what's new
+  const stars = getStars();
+  if (!stars.length) {
+    h += section("wl", "My watchlist", "", `<div class="empty-card">Click the ☆ next to any docket to add it to <a href="#watchlist">your watchlist</a>. New filings in those dockets will show here. Your watchlist is saved in this browser only.</div>`);
+  } else {
+    const ups = await watchUpdates(7);
+    h += section("wl", "My watchlist: new this week", `${ups.length} filing${ups.length === 1 ? "" : "s"} in ${stars.length} docket${stars.length === 1 ? "" : "s"} · <a href="#watchlist">see all my dockets</a>`,
+      ups.length ? updateRows(ups.slice(0, 40)) + (ups.length > 40 ? `<p class="small muted">Showing the 40 newest. <a href="#watchlist">Open your watchlist</a> for the rest.</p>` : "")
+                 : `<div class="feed"><p class="empty">Nothing new in your watchlist in the past 7 days.</p></div>`);
+  }
+
+  const recentFeed = D.feed.filter(e => e.cat !== "new").slice(0, 25);
+  h += section("act", "DPU activity", `orders, notices, hearing officer memos, approvals, appeals · <a href="#activity">see all</a>`, feedList(recentFeed));
+  const nd = D.feed.filter(e => e.cat === "new").slice(0, 12);
+  if (nd.length) h += section("newd", "New dockets", `<a href="#activity/new">see all</a>`, feedList(nd));
+  $("#main").innerHTML = h;
+  wireSections();
+  wireStars($("#main"), () => viewHome());
+}
+
+async function viewWatchlist() {
   const s = getL(), all = getStars();
   if (gsel !== "all" && !s.lists.some(l => l.id === gsel)) gsel = "all";
-  const ids = gsel === "all" ? all : s.lists.find(l => l.id === gsel).ids;
-  const cards = await listCards(ids);
-  side += `<h2>My watchlist <small>saved in this browser only · nobody else can see it</small></h2>`;
+  let h = `<h1>My watchlist</h1><p class="muted">Saved in this browser only. Nobody else can see it.</p>`;
   if (!s.lists.length || !all.length && s.lists.length <= 1) {
-    side += `<div class="empty-card"><b>Build your own watchlist.</b> Click the ☆ next to any docket number (here, in Activity, in All dockets, or on a docket's page).
-      Put it in a list, make new lists as you go (for example "Rate cases" or "Gas transition"), and give dockets your own short names. It all stays in this browser.</div>`;
+    h += `<div class="empty-card"><b>Build your own watchlist.</b> Click the ☆ next to any docket number (in Activity, in All dockets, or on a docket's page).
+      Put it in a list, make new lists as you go (for example "Rate cases" or "Gas transition"), and give dockets your own short names.</div>`;
   } else {
-    side += `<div class="groups"><button class="chip ${gsel === "all" ? "on" : ""}" data-g="all">All<span class="n">${all.length}</span></button>
+    const ids = gsel === "all" ? all : s.lists.find(l => l.id === gsel).ids;
+    const cards = await listCards(ids);
+    h += `<div class="groups"><button class="chip ${gsel === "all" ? "on" : ""}" data-g="all">All<span class="n">${all.length}</span></button>
         ${s.lists.map(l => `<button class="chip ${gsel === l.id ? "on" : ""}" data-g="${l.id}">${esc(l.name)}<span class="n">${l.ids.length}</span></button>`).join("")}
         <button class="chip ghost" id="manage" aria-expanded="${managing}">${managing ? "Done" : "Edit lists"}</button></div>
       ${managing ? manageBlock(s) : ""}
       <div class="cards" id="cards">${cards.map(card).join("") || '<p class="empty">No dockets in this list yet. Use the ☆ on any docket to add one.</p>'}</div>`;
   }
-  const recentFeed = D.feed.filter(e => e.cat !== "new").slice(0, 25);
-  let acts = `<h2>DPU activity <small>orders, notices, hearing officer memos, approvals, appeals · <a href="#activity">see all</a></small></h2>${feedList(recentFeed)}`;
-  const nd = D.feed.filter(e => e.cat === "new").slice(0, 12);
-  if (nd.length) acts += `<h2>New dockets <small><a href="#activity/new">see all</a></small></h2>${feedList(nd)}`;
-  h += mainCol + side + acts;     // full width: Since yesterday, then your watchlist, then DPU activity
   $("#main").innerHTML = h;
-  document.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { gsel = b.dataset.g; viewHome(); });
-  if ($("#manage")) $("#manage").onclick = () => { managing = !managing; viewHome(); };
+  document.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { gsel = b.dataset.g; viewWatchlist(); });
+  if ($("#manage")) $("#manage").onclick = () => { managing = !managing; viewWatchlist(); };
   wireManage();
-  wireStars($("#main"), () => viewHome());
+  wireStars($("#main"), () => viewWatchlist());
 }
 
 function manageBlock(s) {
@@ -426,17 +488,17 @@ function manageBlock(s) {
 }
 function wireManage() {
   document.querySelectorAll("[data-rename]").forEach(inp => inp.onchange = () => {
-    const s = getL(); const l = s.lists.find(x => x.id === inp.dataset.rename); if (l && inp.value.trim()) { l.name = inp.value.trim(); saveL(s); viewHome(); }
+    const s = getL(); const l = s.lists.find(x => x.id === inp.dataset.rename); if (l && inp.value.trim()) { l.name = inp.value.trim(); saveL(s); viewWatchlist(); }
   });
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     const s = getL(); const l = s.lists.find(x => x.id === b.dataset.del);
-    if (l && confirm(`Delete the list "${l.name}"?`)) { s.lists = s.lists.filter(x => x !== l); saveL(s); viewHome(); }
+    if (l && confirm(`Delete the list "${l.name}"?`)) { s.lists = s.lists.filter(x => x !== l); saveL(s); viewWatchlist(); }
   });
   document.querySelectorAll("[data-up]").forEach(b => b.onclick = () => {
     const s = getL(); const i = s.lists.findIndex(x => x.id === b.dataset.up);
-    if (i > 0) { [s.lists[i - 1], s.lists[i]] = [s.lists[i], s.lists[i - 1]]; saveL(s); viewHome(); }
+    if (i > 0) { [s.lists[i - 1], s.lists[i]] = [s.lists[i], s.lists[i - 1]]; saveL(s); viewWatchlist(); }
   });
-  const add = () => { const v = $("#mnew").value.trim(); if (!v) return; const s = getL(); s.lists.push({id: newId(), name: v, ids: []}); saveL(s); viewHome(); };
+  const add = () => { const v = $("#mnew").value.trim(); if (!v) return; const s = getL(); s.lists.push({id: newId(), name: v, ids: []}); saveL(s); viewWatchlist(); };
   if ($("#madd")) { $("#madd").onclick = add; $("#mnew").onkeydown = e => { if (e.key === "Enter") add(); }; }
   if ($("#moveL")) $("#moveL").onclick = async () => {
     const s = getL();
@@ -468,7 +530,7 @@ function viewImport(code) {
       else s.lists.push({id: newId(), name: l.name || "Imported", ids: l.ids});
     });
     Object.assign(s.names, incoming.names || {});
-    saveL(s); gsel = "all"; location.hash = "";
+    saveL(s); gsel = "all"; location.hash = "#watchlist";
   };
 }
 
@@ -641,6 +703,7 @@ async function route() {
   if (v === "d") await viewDocket(rest[0]);
   else if (v === "activity") viewActivity(rest[0]);
   else if (v === "index") await viewIndex(rest[0]);
+  else if (v === "watchlist") await viewWatchlist();
   else if (v === "import") viewImport(rest[0]);
   else if (v === "all") viewAll(rest.join("/"));
   else await viewHome();
