@@ -58,7 +58,15 @@ h2 small { font: 13px var(--sans); color: var(--muted); }
 .cat.appeal { color: #9B1C1C; } .cat.appeal::before { background: #B3261E; }
 
 /* Latest strip */
-.latest { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.latest { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.latest .lbox ul { columns: 2 250px; column-gap: 22px; }
+.latest .lbox li { break-inside: avoid; border-top: 0; border-bottom: 1px solid var(--rule); }
+.ov { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 28px; align-items: start; }
+.ovside { position: sticky; top: 76px; max-height: calc(100vh - 90px); overflow-y: auto; padding-right: 4px; }
+.ovside .cards { grid-template-columns: 1fr; gap: 12px; }
+.ovside .groups { margin-bottom: 10px; }
+.ovside .mrow input { min-width: 0; flex: 1; }
+.ov > div > h2:first-child, .ovside > h2:first-child { margin-top: 26px; }
 .lbox { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; }
 .lbox h3 { margin: 0 0 6px; font-size: 13px; display: flex; justify-content: space-between; }
 .lbox ul { list-style: none; margin: 0; padding: 0; }
@@ -140,6 +148,13 @@ table.list td.t { font-family: var(--serif); font-size: 15px; }
 .banner { background: var(--surface); border: 1px solid var(--rule); border-left: 5px solid var(--yellow); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; }
 .empty { color: var(--muted); padding: 14px 16px; }
 .hide { display: none !important; }
+.loader { max-width: 520px; margin: 12vh auto 0; text-align: center; }
+.lmain { font-family: var(--serif); font-size: 22px; margin: 18px 0 6px; color: var(--ink); }
+.lsub { color: var(--muted); margin: 0; min-height: 1.5em; }
+.lbar { height: 5px; background: var(--rule); border-radius: 3px; overflow: hidden; position: relative; }
+.lbar i { position: absolute; top: 0; bottom: 0; width: 35%; background: linear-gradient(90deg, var(--blue), var(--forest)); border-radius: 3px; animation: slide 1.4s ease-in-out infinite; }
+@keyframes slide { 0% { left: -35%; } 100% { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .lbar i { animation: none; left: 0; width: 100%; opacity: .5; } }
 .sorth { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
 .sorth:hover { color: var(--ink); }
 tr.dpurow td:first-child { box-shadow: inset 4px 0 0 var(--blue); }
@@ -162,10 +177,16 @@ tr.dpurow td:first-child { box-shadow: inset 4px 0 0 var(--blue); }
 .starbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: -4px 0 12px; font-size: 13px; color: var(--muted); }
 footer { max-width: 1240px; margin: 0 auto; padding: 0 24px 40px; font-size: 12.5px; color: var(--faint); }
 
+@media (max-width: 1050px) {
+  .ov { grid-template-columns: 1fr; }
+  .ovside { position: static; max-height: none; overflow: visible; }
+}
 @media (max-width: 860px) {
   .topin { padding: 10px 14px; gap: 10px; }
   main { padding: 16px 14px 60px; }
   .cards { grid-template-columns: 1fr; }
+  .ov { grid-template-columns: 1fr; }
+  .ovside { position: static; max-height: none; overflow: visible; }
   .frow { grid-template-columns: 1fr; gap: 2px; }
   .dgrid { grid-template-columns: 1fr; }
   .side { position: static; max-height: none; }
@@ -183,7 +204,7 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 24px 40px; font-size: 12.
   </nav>
   <form class="search" id="sform" role="search"><input id="sq" type="search" placeholder="Search dockets: number, company, or topic (e.g. 26-62, GSEP, heat pump)" aria-label="Search dockets"></form>
 </div></header>
-<main id="main" tabindex="-1"><p class="muted">Loading…</p></main>
+<main id="main" tabindex="-1"><div class="loader" role="status" aria-live="polite"><div class="lbar"><i></i></div><p class="lmain">Your request is under consideration.</p><p class="lsub" id="lsub">Gathering the filings…</p></div></main>
 <footer>Built from public records in the Massachusetts DPU File Room, refreshed automatically each morning. Stages are estimated from filing types. Not affiliated with the DPU; check the File Room for the official record.</footer>
 
 <script>
@@ -272,7 +293,25 @@ function wireStars(root, after) {
 }
 
 const D = {};
-async function j(path) { const r = await fetch(path, {cache: "no-cache"}); if (!r.ok) throw new Error(path + " " + r.status); return r.json(); }
+// Fetch data, retrying quietly when GitHub's servers have a brief hiccup (5xx or a dropped connection).
+async function j(path) {
+  const waits = [1500, 3000, 6000, 10000];
+  for (let i = 0; ; i++) {
+    let r;
+    try { r = await fetch(path, {cache: "no-cache"}); }
+    catch (e) { if (i < waits.length) { await new Promise(ok => setTimeout(ok, waits[i])); continue; } throw e; }
+    if (r.ok) return r.json();
+    if (r.status >= 500 && i < waits.length) { await new Promise(ok => setTimeout(ok, waits[i])); continue; }
+    throw new Error(path + " " + r.status);
+  }
+}
+const LOADING = `<div class="loader" role="status" aria-live="polite"><div class="lbar"><i></i></div><p class="lmain">Your request is under consideration.</p><p class="lsub" >Gathering the filings…</p></div>`;
+const SUBLINES = ["Gathering the filings…", "Reviewing the record…", "Taking this under advisement…", "Pending further review…"];
+let subTimer = null;
+function startLoader() {
+  let k = 0; clearInterval(subTimer);
+  subTimer = setInterval(() => { const el = document.querySelector(".lsub"); if (!el) { clearInterval(subTimer); return; } k = (k + 1) % SUBLINES.length; el.textContent = SUBLINES[k]; }, 2200);
+}
 async function load() {
   const [meta, dk, watch, feed, news, dates] = await Promise.all([
     j("data/meta.json"), j("data/dockets.json"), j("data/watch.json").catch(() => []),
@@ -344,27 +383,29 @@ async function viewHome() {
       `<li><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="small muted">${esc(n.source)} · ${md(n.date)}</span></li>`).join("")}</ul>
       ${D.news.length > 6 ? `<details><summary class="small" style="cursor:pointer;margin-top:6px">${D.news.length - 6} more</summary><ul class="newslist">${D.news.slice(6, 40).map(n =>
         `<li><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="small muted">${esc(n.source)} · ${md(n.date)}</span></li>`).join("")}</ul></details>` : ""}</div>`;
-  h += latestBlock();
+  const mainCol = latestBlock();
+  let side = "";
 
   const s = getL(), all = getStars();
   if (gsel !== "all" && !s.lists.some(l => l.id === gsel)) gsel = "all";
   const ids = gsel === "all" ? all : s.lists.find(l => l.id === gsel).ids;
   const cards = await listCards(ids);
-  h += `<h2>My watchlist <small>saved in this browser only · nobody else can see it</small></h2>`;
+  side += `<h2>My watchlist <small>only in this browser</small></h2>`;
   if (!s.lists.length || !all.length && s.lists.length <= 1) {
-    h += `<div class="empty-card"><b>Build your own watchlist.</b> Click the ☆ next to any docket number (here, in Activity, in All dockets, or on a docket's page).
+    side += `<div class="empty-card"><b>Build your own watchlist.</b> Click the ☆ next to any docket number (here, in Activity, in All dockets, or on a docket's page).
       Put it in a list, make new lists as you go (for example "Rate cases" or "Gas transition"), and give dockets your own short names. It all stays in this browser.</div>`;
   } else {
-    h += `<div class="groups"><button class="chip ${gsel === "all" ? "on" : ""}" data-g="all">All<span class="n">${all.length}</span></button>
+    side += `<div class="groups"><button class="chip ${gsel === "all" ? "on" : ""}" data-g="all">All<span class="n">${all.length}</span></button>
         ${s.lists.map(l => `<button class="chip ${gsel === l.id ? "on" : ""}" data-g="${l.id}">${esc(l.name)}<span class="n">${l.ids.length}</span></button>`).join("")}
         <button class="chip ghost" id="manage" aria-expanded="${managing}">${managing ? "Done" : "Edit lists"}</button></div>
       ${managing ? manageBlock(s) : ""}
       <div class="cards" id="cards">${cards.map(card).join("") || '<p class="empty">No dockets in this list yet. Use the ☆ on any docket to add one.</p>'}</div>`;
   }
   const recentFeed = D.feed.filter(e => e.cat !== "new").slice(0, 25);
-  h += `<h2>DPU activity <small>orders, notices, hearing officer memos, approvals, appeals · <a href="#activity">see all</a></small></h2>${feedList(recentFeed)}`;
+  let acts = `<h2>DPU activity <small>orders, notices, hearing officer memos, approvals, appeals · <a href="#activity">see all</a></small></h2>${feedList(recentFeed)}`;
   const nd = D.feed.filter(e => e.cat === "new").slice(0, 12);
-  if (nd.length) h += `<h2>New dockets <small><a href="#activity/new">see all</a></small></h2>${feedList(nd)}`;
+  if (nd.length) acts += `<h2>New dockets <small><a href="#activity/new">see all</a></small></h2>${feedList(nd)}`;
+  h += `<div class="ov"><div class="ovmain">${mainCol}${acts}</div><aside class="ovside">${side}</aside></div>`;
   $("#main").innerHTML = h;
   document.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { gsel = b.dataset.g; viewHome(); });
   if ($("#manage")) $("#manage").onclick = () => { managing = !managing; viewHome(); };
@@ -483,7 +524,7 @@ function viewAll(q) {
 
 // ------------------------------------------------------------ docket page
 async function viewDocket(id) {
-  $("#main").innerHTML = '<p class="muted">Loading docket…</p>';
+  $("#main").innerHTML = LOADING; startLoader();
   let d;
   try { d = await j(`data/d/${id}.json`); } catch { $("#main").innerHTML = '<p>This docket is not in the monitor yet.</p>'; return; }
   const today = new Date().toISOString().slice(0, 10);
@@ -537,7 +578,7 @@ async function viewDocket(id) {
 
 // ------------------------------------------------------------ docket index (one row per file)
 async function viewIndex(id) {
-  $("#main").innerHTML = '<p class="muted">Loading index…</p>';
+  $("#main").innerHTML = LOADING; startLoader();
   let d;
   try { d = await j(`data/d/${id}.json`); } catch { $("#main").innerHTML = '<p>This docket is not in the monitor yet.</p>'; return; }
   const rows = [];
@@ -607,7 +648,10 @@ async function route() {
 }
 $("#sform").onsubmit = e => { e.preventDefault(); location.hash = "#all/" + encodeURIComponent($("#sq").value.trim()); };
 window.addEventListener("hashchange", route);
-load().then(route).catch(e => { $("#main").innerHTML = `<p>The data is not available yet. If the monitor was just set up, the first update may still be running. (${esc(e.message)})</p>`; });
+startLoader();
+load().then(route).catch(e => { clearInterval(subTimer); $("#main").innerHTML = `<div class="loader"><p class="lmain">Pending further review.</p>
+  <p class="lsub">The data isn't available right now. Try again in a few minutes. If the monitor was just set up, the first update may still be running.</p>
+  <p class="small muted">(${esc(e.message)})</p></div>`; });
 </script>
 </body>
 </html>
