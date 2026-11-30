@@ -390,7 +390,7 @@ async function viewHome() {
   if (gsel !== "all" && !s.lists.some(l => l.id === gsel)) gsel = "all";
   const ids = gsel === "all" ? all : s.lists.find(l => l.id === gsel).ids;
   const cards = await listCards(ids);
-  side += `<h2>My watchlist <small>only in this browser</small></h2>`;
+  side += `<h2>My watchlist <small>saved in this browser only · nobody else can see it</small></h2>`;
   if (!s.lists.length || !all.length && s.lists.length <= 1) {
     side += `<div class="empty-card"><b>Build your own watchlist.</b> Click the ☆ next to any docket number (here, in Activity, in All dockets, or on a docket's page).
       Put it in a list, make new lists as you go (for example "Rate cases" or "Gas transition"), and give dockets your own short names. It all stays in this browser.</div>`;
@@ -405,7 +405,7 @@ async function viewHome() {
   let acts = `<h2>DPU activity <small>orders, notices, hearing officer memos, approvals, appeals · <a href="#activity">see all</a></small></h2>${feedList(recentFeed)}`;
   const nd = D.feed.filter(e => e.cat === "new").slice(0, 12);
   if (nd.length) acts += `<h2>New dockets <small><a href="#activity/new">see all</a></small></h2>${feedList(nd)}`;
-  h += `<div class="ov"><div class="ovmain">${mainCol}${acts}</div><aside class="ovside">${side}</aside></div>`;
+  h += mainCol + side + acts;     // full width: Since yesterday, then your watchlist, then DPU activity
   $("#main").innerHTML = h;
   document.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { gsel = b.dataset.g; viewHome(); });
   if ($("#manage")) $("#manage").onclick = () => { managing = !managing; viewHome(); };
