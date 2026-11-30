@@ -47,22 +47,23 @@ The first run reads the newest dockets first. After that, it runs every 6 hours 
 
 ## Everyday use
 
-**Your starred dockets (private).** Click the ☆ next to any docket number on the site. Starred dockets appear under **★ Starred** on the Overview and in the Activity filter. They are saved in your browser only: they are not in the repository, and no visitor can see them. To use them on another device, click **Move to another device** under Starred, which copies a link; open that link on the other device and confirm. Anyone who has that link could see the list, so send it only to yourself. Clearing your browser data erases the stars.
+**Your watchlist (private).** Click the ☆ next to any docket number: on the Overview, in Activity, in All dockets, or on a docket's page. A small panel opens where you tick the lists the docket belongs in, make a new list, and give the docket your own short name. Your lists appear under **My watchlist** on the Overview; **Edit lists** renames, reorders, or deletes them. Everything is saved in your browser only: it is not in the repository, and no visitor can see it. To use your lists on another device, choose **Edit lists → Move to another device**, which copies a link; open it on the other device and confirm. Send that link only to yourself. Clearing your browser data erases your lists, so keep the link somewhere private as a backup.
 
-**Topic groups (public).** `watchlist.txt` holds the topic groups everyone sees, such as GSEP 2026 or Future of gas. Keep them general. To edit, open the file in the repository, click the pencil icon, and click **Commit changes**. The site picks up the change on the next run. Each `[Group name]` starts a group; a `*` matches anything, so `26-GSEP-*` covers 26-GSEP-01 through 26-GSEP-06; an optional short name after a `|` becomes the card title.
+**Daily rechecks (optional, public).** `watchlist.txt` is no longer shown on the site. Dockets listed in it are rechecked every day even when they've been quiet (active dockets already are). It is public, so list only dockets you don't mind anyone seeing, or leave it empty.
 
 **Upcoming dates (public).** `dates.txt` holds dates to show on the site, one per line: `26-62 | 2026-11-23 | Proposed information requests due`. Like everything in the repository, these are visible to anyone.
 
 **News.** `news.txt` lists news searches. Only headlines and links are shown, with the source.
 
-**Download all files.** On a docket's page, this button hands off to the DPU mirror on your laptop, which downloads every file into `C:\File Room` and makes them searchable and ready for Export for Claude. Start the mirror first (`start_dashboard.bat`), and confirm the download when it asks. On other devices, use the file links on the page or **Save list of file links**.
+**Getting a docket's files.** Use the Docket Downloader (a separate small tool on your computer): it saves every file in a docket to C:\Dockets plus one text file for Claude.
 
 ## What the site shows
 
 - **Since yesterday:** DPU orders, new dockets, appeals and reconsideration requests, notices, hearing officer memos, and approvals.
-- **Watchlist:** your ★ Starred dockets and the public topic groups, one card per docket with its estimated stage, last DPU action, upcoming dates, and latest filings.
+- **My watchlist:** your own lists, one card per docket with its estimated stage, last DPU action, upcoming dates, and latest filings.
 - **DPU activity:** the last 45 days of DPU actions across all dockets, with filters.
 - **All dockets:** every docket in the File Room, searchable by number, company, or topic.
+- **Docket index:** from any docket page, a sortable, filterable table of every file in the docket, with a button to download it as an Excel spreadsheet with clickable links.
 - **Docket pages:** every filing with its files, a filter, and a Key dates timeline (opening, notices, procedural schedule, technical conferences, hearings, briefs, orders, appeals, compliance).
 
 **Stages are estimates.** The site infers Opened → Discovery → Hearings → Briefs → Order → Closed from filing types. Check the docket itself before relying on a stage.
