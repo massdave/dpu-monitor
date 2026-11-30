@@ -415,6 +415,15 @@ def read_dates():
     return sorted(out, key=lambda d: d["date"])
 
 
+# Keep only headlines about energy, utilities, and the DPU (news searches pick up unrelated local stories).
+NEWS_TOPIC = re.compile(
+    r"\b(energy|utilit(y|ies)|electric\w*|natural gas|gas (bill|rates?|line|pipeline|company|utilit\w*)|power|grid|"
+    r"rates?|ratepayers?|bills?|kilowatt\w*|DPU|public utilities|Eversource|National Grid|Unitil|Liberty Utilities|"
+    r"Berkshire Gas|solar|wind|heat pumps?|pipelines?|transmission|ISO[- ]NE|ISO New England|batter(y|ies)|storage|"
+    r"Mass ?Save|efficiency|decarboni\w*|clean energy|climate|net metering|EVs?|electric vehicles?|charging|"
+    r"heating|fuel|nuclear|offshore)\b", re.I)
+
+
 def fetch_news():
     p = HERE / "news.txt"
     if not p.exists():
@@ -444,7 +453,7 @@ def fetch_news():
             except ValueError:
                 continue
             key = re.sub(r"\W+", "", title.lower())[:80]
-            if when < cutoff or not title or key in seen:
+            if when < cutoff or not title or key in seen or not NEWS_TOPIC.search(title):
                 continue
             seen.add(key)
             items.append({"date": when.date().isoformat(), "title": title, "source": source, "link": link})
