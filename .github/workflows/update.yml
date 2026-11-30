@@ -2,7 +2,7 @@ name: Update DPU Monitor
 
 on:
   schedule:
-    - cron: "15 */6 * * *"   # every 6 hours; the daily recheck runs once per day (after 6 a.m. Eastern when possible)
+    - cron: "15 */6 * * *"   # every 6 hours; the daily recheck runs once per day
   workflow_dispatch:          # lets you run it by hand from the Actions tab
 
 permissions:
@@ -18,9 +18,6 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 345
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -53,5 +50,23 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: out
-      - id: deployment
+
+  # Publishing runs as its own job (GitHub's recommended setup), with one automatic retry.
+  publish:
+    needs: update
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.first.outputs.page_url || steps.second.outputs.page_url }}
+    steps:
+      - id: first
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Wait before trying again
+        if: steps.first.outcome == 'failure'
+        run: sleep 30
+
+      - id: second
+        if: steps.first.outcome == 'failure'
         uses: actions/deploy-pages@v4
