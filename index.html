@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DPU Monitor</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
+<style>
+:root {
+  /* Palette: navy #011936, steel blue #609AC4, forest #1B691E, lime #73BD1D, yellow #F5DF4D.
+     Text uses navy or forest (high contrast); steel blue, lime, and yellow are for shapes and fills,
+     where their lower contrast doesn't affect reading. */
+  color-scheme: light;
+  --bg: #F8F7F2; --surface: #FFFFFF; --raised: #F1F4F6; --tint: #E8F0F7;
+  --ink: #011936; --muted: #475569; --faint: #6B7A8C; --rule: #DCE2E8;
+  --navy: #011936; --blue: #609AC4; --forest: #1B691E; --lime: #73BD1D; --yellow: #F5DF4D;
+  --accent: #1B691E; --accent-ink: #FFFFFF; --link: #1F5A85;
+  --tab: #F5DF4D; --tab-ink: #011936; --tab-edge: #C9B22A;
+  --serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); }
+a { color: var(--link); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main:focus { outline: none; }
+
+header.top { position: sticky; top: 0; z-index: 5; background: var(--navy); border-bottom: 3px solid var(--lime); }
+.topin { max-width: 1240px; margin: 0 auto; padding: 12px 24px; display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+.brand { font-family: var(--serif); font-weight: 700; font-size: 21px; text-decoration: none; color: #FFFFFF; white-space: nowrap; }
+.brand span { color: #B8C6D6; font: 13px var(--sans); margin-left: 8px; }
+nav.links { display: flex; gap: 4px; }
+nav.links a { text-decoration: none; color: #D3DDE8; padding: 5px 10px; border-radius: 6px; }
+nav.links a:hover { color: #FFFFFF; }
+nav.links a.on { color: #FFFFFF; box-shadow: inset 0 -3px 0 var(--lime); border-radius: 0; }
+.search { flex: 1; min-width: 220px; display: flex; }
+.search input { width: 100%; background: #FFFFFF; color: var(--ink); border: 1px solid #FFFFFF; border-radius: 8px; padding: 8px 12px; }
+header :focus-visible { outline-color: var(--yellow); }
+
+main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 70px; }
+h1 { font-family: var(--serif); font-size: 26px; line-height: 1.25; margin: 0 0 6px; }
+h2 { font-family: var(--serif); font-size: 20px; margin: 34px 0 12px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+h2 small { font: 13px var(--sans); color: var(--muted); }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+
+.tab { display: inline-block; font-family: var(--serif); font-weight: 700; font-variant-numeric: tabular-nums; background: var(--tab);
+  color: var(--tab-ink); border: 1px solid var(--tab-edge); border-bottom-width: 3px; border-radius: 7px 7px 2px 2px;
+  padding: 0 8px; text-decoration: none; white-space: nowrap; font-size: 14px; line-height: 1.6; }
+.tab.big { font-size: 24px; padding: 2px 14px 0; border-radius: 10px 10px 3px 3px; }
+
+.cat { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; color: var(--ink); }
+.cat::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--faint); flex: none; }
+.cat.order::before { background: var(--navy); } .cat.new::before { background: var(--lime); }
+.cat.notice::before { background: var(--blue); } .cat.memo::before { background: var(--forest); }
+.cat.approval::before { background: var(--yellow); box-shadow: inset 0 0 0 1px var(--tab-edge); }
+.cat.appeal { color: #9B1C1C; } .cat.appeal::before { background: #B3261E; }
+
+/* Latest strip */
+.latest { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.latest .lbox ul { columns: 2 250px; column-gap: 22px; }
+.latest .lbox li { break-inside: avoid; border-top: 0; border-bottom: 1px solid var(--rule); }
+.ov { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 28px; align-items: start; }
+.ovside { position: sticky; top: 76px; max-height: calc(100vh - 90px); overflow-y: auto; padding-right: 4px; }
+.ovside .cards { grid-template-columns: 1fr; gap: 12px; }
+.ovside .groups { margin-bottom: 10px; }
+.ovside .mrow input { min-width: 0; flex: 1; }
+.ov > div > h2:first-child, .ovside > h2:first-child { margin-top: 26px; }
+.lbox { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; }
+.lbox h3 { margin: 0 0 6px; font-size: 13px; display: flex; justify-content: space-between; }
+.lbox ul { list-style: none; margin: 0; padding: 0; }
+.lbox li { padding: 6px 0; border-top: 1px solid var(--rule); font-size: 14px; line-height: 1.35; }
+.lbox li:first-child { border-top: 0; }
+.lbox .more { font-size: 13px; margin-top: 6px; display: inline-block; }
+
+/* Watchlist cards */
+.groups { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.chip { border: 1px solid var(--rule); background: var(--surface); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 14px; }
+.chip.on { background: var(--navy); color: #FFFFFF; border-color: var(--navy); }
+.chip.ghost { border-style: dashed; color: var(--muted); background: transparent; }
+.chip .n { opacity: .7; margin-left: 4px; font-size: 12px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--rule); border-top: 4px solid var(--blue); border-radius: 10px; padding: 16px 18px 12px; display: flex; flex-direction: column; }
+.card .hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.card .meta { font-size: 12px; color: var(--muted); text-align: right; }
+.card h3 { font-family: var(--serif); font-size: 17px; line-height: 1.3; margin: 10px 0 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.card h3 a { color: inherit; text-decoration: none; }
+.card h3 a:hover { text-decoration: underline; }
+.status { background: var(--raised); border-left: 3px solid var(--forest); padding: 7px 10px; font-size: 13.5px; border-radius: 0 6px 6px 0; margin-bottom: 10px; }
+.status b { font-weight: 600; }
+.next { border-left-color: var(--yellow); border-left-width: 5px; }
+.lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; margin: 6px 0 2px; }
+.flist { list-style: none; padding: 0; margin: 0 0 8px; font-size: 13.5px; }
+.flist li { display: grid; grid-template-columns: 46px 1fr; gap: 8px; padding: 5px 0; border-top: 1px solid var(--rule); }
+.flist .d { color: var(--muted); font-variant-numeric: tabular-nums; }
+.card .ft { margin-top: auto; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); padding-top: 8px; border-top: 1px solid var(--rule); }
+.stagebar { display: flex; gap: 3px; margin: 2px 0 10px; }
+.stagebar i { flex: 1; height: 4px; border-radius: 2px; background: var(--rule); }
+.stagebar i.on { background: var(--blue); }
+
+/* Feed */
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.feed { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.fday { padding: 6px 16px; background: var(--tint); font-size: 13px; font-weight: 600; color: var(--muted); border-top: 1px solid var(--rule); }
+.fday:first-child { border-top: 0; border-radius: 10px 10px 0 0; }
+.frow { display: grid; grid-template-columns: 150px 150px 1fr; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--rule); align-items: baseline; }
+.frow .t { font-family: var(--serif); font-size: 15.5px; line-height: 1.35; }
+.frow .s { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+/* Docket page */
+.dhead { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.facts { display: flex; gap: 8px 22px; flex-wrap: wrap; font-size: 14px; margin: 12px 0 16px; }
+.facts div span { color: var(--muted); margin-right: 6px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.btn { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 7px; padding: 8px 14px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+.btn.q { background: var(--surface); color: var(--accent); border: 1px solid var(--rule); font-weight: 500; }
+.note { font-size: 13px; color: var(--muted); max-width: 80ch; }
+.dgrid { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 32px; align-items: start; margin-top: 20px; }
+.side { position: sticky; top: 76px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; max-height: calc(100vh - 96px); overflow: auto; }
+.side h3 { font-family: var(--serif); font-size: 17px; margin: 0 0 8px; }
+.tl { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--rule); }
+.tl li { position: relative; padding: 0 0 12px 10px; font-size: 14px; line-height: 1.35; }
+.tl li::before { content: ""; position: absolute; left: -21px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 2px solid var(--blue); }
+.tl li.up::before { border-color: var(--navy); background: var(--yellow); }
+.tl .dt { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.tl .x { color: var(--muted); font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.fbar input { flex: 1; min-width: 200px; background: var(--surface); border: 1px solid var(--rule); border-radius: 7px; padding: 7px 10px; }
+.fbar select { background: var(--surface); border: 1px solid var(--rule); border-radius: 7px; padding: 7px 8px; }
+.filing { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; display: grid; grid-template-columns: 92px 1fr; gap: 12px; }
+.filing.dpu { border-left: 4px solid var(--blue); }
+.filing .d { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 14px; }
+.filing .t { font-family: var(--serif); font-size: 15.5px; line-height: 1.35; }
+.filing .w { font-size: 13px; color: var(--muted); }
+.filing .files { font-size: 13px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.filing .files a { text-decoration: none; }
+.filing .files a:hover { text-decoration: underline; }
+
+/* All dockets */
+table.list { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
+table.list th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 8px 12px; background: var(--raised); }
+table.list td { padding: 9px 12px; border-top: 1px solid var(--rule); vertical-align: top; font-size: 14px; }
+table.list td.t { font-family: var(--serif); font-size: 15px; }
+.wrapx { overflow-x: auto; }
+.newslist { list-style: none; margin: 0; padding: 0; columns: 2 360px; column-gap: 28px; }
+.newslist li { break-inside: avoid; padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 14px; line-height: 1.35; }
+.banner { background: var(--surface); border: 1px solid var(--rule); border-left: 5px solid var(--yellow); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; }
+.empty { color: var(--muted); padding: 14px 16px; }
+.hide { display: none !important; }
+details.sec > summary { list-style: none; cursor: pointer; }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary h2::before { content: "›"; display: inline-block; width: 18px; color: var(--blue); font-family: var(--sans); font-weight: 700;
+  transform: rotate(90deg); transition: transform .15s; }
+details.sec:not([open]) > summary h2::before { transform: rotate(0deg); }
+details.sec > summary:hover h2 { color: var(--forest); }
+details.sec > summary small a { position: relative; z-index: 1; }
+.cat.plain { color: var(--muted); font-weight: 600; text-transform: none; letter-spacing: 0; font-size: 12.5px; white-space: normal; }
+.cat.plain::before { display: none; }
+.frow .tab { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.loader { max-width: 520px; margin: 12vh auto 0; text-align: center; }
+.lmain { font-family: var(--serif); font-size: 22px; margin: 18px 0 6px; color: var(--ink); }
+.lsub { color: var(--muted); margin: 0; min-height: 1.5em; }
+.lbar { height: 5px; background: var(--rule); border-radius: 3px; overflow: hidden; position: relative; }
+.lbar i { position: absolute; top: 0; bottom: 0; width: 35%; background: linear-gradient(90deg, var(--blue), var(--forest)); border-radius: 3px; animation: slide 1.4s ease-in-out infinite; }
+@keyframes slide { 0% { left: -35%; } 100% { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .lbar i { animation: none; left: 0; width: 100%; opacity: .5; } }
+.sorth { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+.sorth:hover { color: var(--ink); }
+tr.dpurow td:first-child { box-shadow: inset 4px 0 0 var(--blue); }
+.btn.sm { padding: 4px 10px; font-size: 13px; }
+.pop { position: absolute; z-index: 20; width: 300px; background: var(--surface); border: 1px solid var(--rule); border-top: 4px solid var(--forest);
+  border-radius: 10px; box-shadow: 0 10px 30px rgba(1, 25, 54, .18); padding: 12px 14px; font-size: 14px; }
+.pop .ph { font-weight: 700; margin-bottom: 6px; }
+.pop .pl { display: flex; gap: 8px; align-items: center; padding: 4px 0; cursor: pointer; }
+.pop input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--forest); }
+.pop #pshort, .pop #pnew { width: 100%; border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px; }
+.prow { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+.manage { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+.mrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 4px 0; }
+.mrow input { border: 1px solid var(--rule); border-radius: 6px; padding: 5px 8px; min-width: 200px; }
+.btn:disabled { opacity: .4; cursor: default; }
+.empty-card { background: var(--surface); border: 1px dashed var(--blue); border-radius: 10px; padding: 16px 18px; max-width: 80ch; }
+.star { background: none; border: 0; cursor: pointer; font-size: 20px; line-height: 1; color: var(--faint); padding: 0 2px; }
+.star.on { color: var(--yellow); -webkit-text-stroke: 1px var(--navy); }
+.star:hover { color: var(--forest); }
+.starbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: -4px 0 12px; font-size: 13px; color: var(--muted); }
+footer { max-width: 1240px; margin: 0 auto; padding: 0 24px 40px; font-size: 12.5px; color: var(--faint); }
+
+@media (max-width: 1050px) {
+  .ov { grid-template-columns: 1fr; }
+  .ovside { position: static; max-height: none; overflow: visible; }
+}
+@media (max-width: 860px) {
+  .topin { padding: 10px 14px; gap: 10px; }
+  main { padding: 16px 14px 60px; }
+  .cards { grid-template-columns: 1fr; }
+  .ov { grid-template-columns: 1fr; }
+  .ovside { position: static; max-height: none; overflow: visible; }
+  .frow { grid-template-columns: 1fr; gap: 2px; }
+  .dgrid { grid-template-columns: 1fr; }
+  .side { position: static; max-height: none; }
+  .filing { grid-template-columns: 1fr; gap: 2px; }
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="topin">
+  <a class="brand" href="#">DPU Monitor<span id="upd"></span></a>
+  <nav class="links" id="nav">
+    <a href="#" data-v="home">Overview</a>
+    <a href="#watchlist" data-v="watchlist">My watchlist</a>
+    <a href="#activity" data-v="activity">Activity</a>
+    <a href="#all" data-v="all">All dockets</a>
+  </nav>
+  <form class="search" id="sform" role="search"><input id="sq" type="search" placeholder="Search dockets: number, company, or topic (e.g. 26-62, GSEP, heat pump)" aria-label="Search dockets"></form>
+</div></header>
+<main id="main" tabindex="-1"><div class="loader" role="status" aria-live="polite"><div class="lbar"><i></i></div><p class="lmain">Your request is under consideration.</p><p class="lsub" id="lsub">Gathering the filings…</p></div></main>
+<footer>Built from public records in the Massachusetts DPU File Room, refreshed automatically each morning. Stages are estimated from filing types. Not affiliated with the DPU; check the File Room for the official record.</footer>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CATS = {order: "Order", notice: "Notice", memo: "Hearing officer", approval: "Approval", appeal: "Appeal / reconsideration", new: "New docket", dpu: "DPU"};
+const STAGES = ["Opened", "Discovery", "Hearings", "Briefs", "Order", "Closed"];
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const md = d => d ? `${MON[+d.slice(5,7)-1]} ${+d.slice(8,10)}` : "";
+const mdy = d => d ? `${md(d)}, ${d.slice(0,4)}` : "";
+const daysAgo = d => d ? Math.round((Date.now() - Date.parse(d + "T12:00:00")) / 864e5) : null;
+const ago = d => { const n = daysAgo(d); return n === null ? "" : n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`; };
+const tab = (n, id) => `<a class="tab" href="#d/${id}">${esc(n)}</a>`;
+const cat = c => `<span class="cat ${c}">${esc(CATS[c] || c)}</span>`;
+
+// Your lists: saved only in this browser (localStorage), never sent anywhere.
+// Shape: {lists: [{id, name, ids: [docket ids]}], names: {docketId: "your short name"}}
+const LKEY = "dpumonitor:lists", OLDKEY = "dpumonitor:starred";
+function getL() {
+  let s;
+  try { s = JSON.parse(localStorage.getItem(LKEY) || "null"); } catch { s = null; }
+  if (!s || !Array.isArray(s.lists)) {
+    s = {lists: [], names: {}};
+    try {                                   // bring over stars saved by the earlier version
+      const old = JSON.parse(localStorage.getItem(OLDKEY) || "[]").map(Number).filter(Boolean);
+      if (old.length) s.lists.push({id: "l1", name: "My dockets", ids: old});
+    } catch {}
+  }
+  s.names = s.names || {};
+  return s;
+}
+function saveL(s) { try { localStorage.setItem(LKEY, JSON.stringify(s)); } catch {} }
+const newId = () => "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+function getStars() { return [...new Set(getL().lists.flatMap(l => l.ids))]; }   // every docket in any list
+const isStar = id => getStars().includes(+id);
+const shortName = id => getL().names[id] || "";
+const starBtn = id => `<button class="star ${isStar(id) ? "on" : ""}" data-star="${id}" title="Add to your lists (saved in this browser only)" aria-label="Add docket to your lists" aria-haspopup="dialog">${isStar(id) ? "★" : "☆"}</button>`;
+
+// The small panel that opens from a star: tick lists, make a new one, set a short name.
+let popAfter = null;
+function closePop() { const p = $("#pop"); if (p) p.remove(); document.removeEventListener("click", outside, true); if (popAfter) { const f = popAfter; popAfter = null; f(); } }
+function outside(e) { const p = $("#pop"); if (p && !p.contains(e.target) && !e.target.closest("[data-star]")) closePop(); }
+function openPop(btn, after) {
+  closePop(); popAfter = after;
+  const id = +btn.dataset.star, r = D.byId.get(id);
+  let s = getL();
+  if (!s.lists.length) { s.lists.push({id: newId(), name: "My dockets", ids: []}); saveL(s); }
+  const p = document.createElement("div");
+  p.id = "pop"; p.className = "pop"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Add to your lists");
+  const draw = () => {
+    s = getL();
+    p.innerHTML = `<div class="ph">${r ? esc(r.number) : ""} <span class="muted small">in this browser only</span></div>
+      ${s.lists.map(l => `<label class="pl"><input type="checkbox" data-l="${l.id}" ${l.ids.includes(id) ? "checked" : ""}> ${esc(l.name)}</label>`).join("")}
+      <div class="prow"><input id="pnew" placeholder="New list name" aria-label="New list name"><button class="btn sm" id="padd">Add</button></div>
+      <label class="small muted" for="pshort" style="display:block;margin-top:10px">Your short name for this docket (optional)</label>
+      <input id="pshort" value="${esc(s.names[id] || "")}" placeholder="${r ? esc(r.title.slice(0, 50)) : ""}…">
+      <div class="prow" style="justify-content:flex-end;margin-top:10px"><button class="btn sm" id="pdone">Done</button></div>`;
+    p.querySelectorAll("[data-l]").forEach(c => c.onchange = () => {
+      const t = getL(), l = t.lists.find(x => x.id === c.dataset.l);
+      l.ids = c.checked ? [...new Set([...l.ids, id])] : l.ids.filter(x => x !== id);
+      saveL(t); btn.classList.toggle("on", isStar(id)); btn.textContent = isStar(id) ? "★" : "☆";
+    });
+    const add = () => {
+      const name = $("#pnew").value.trim(); if (!name) return;
+      const t = getL(); t.lists.push({id: newId(), name, ids: [id]}); saveL(t);
+      btn.classList.add("on"); btn.textContent = "★"; draw(); $("#pnew").focus();
+    };
+    $("#padd").onclick = add;
+    $("#pnew").onkeydown = e => { if (e.key === "Enter") add(); };
+    $("#pshort").oninput = e => { const t = getL(); const v = e.target.value.trim(); if (v) t.names[id] = v; else delete t.names[id]; saveL(t); };
+    $("#pdone").onclick = closePop;
+  };
+  document.body.appendChild(p); draw();
+  const b = btn.getBoundingClientRect();
+  p.style.top = (window.scrollY + b.bottom + 6) + "px";
+  p.style.left = Math.max(8, Math.min(window.scrollX + b.left - 10, window.scrollX + document.documentElement.clientWidth - p.offsetWidth - 8)) + "px";
+  setTimeout(() => document.addEventListener("click", outside, true));
+  p.addEventListener("keydown", e => { if (e.key === "Escape") { closePop(); btn.focus(); } });
+  const first = p.querySelector("input"); if (first) first.focus();
+}
+function wireStars(root, after) {
+  (root || document).querySelectorAll("[data-star]").forEach(b => b.onclick = e => {
+    e.preventDefault(); e.stopPropagation(); openPop(b, after);
+  });
+}
+
+const D = {};
+// Fetch data, retrying quietly when GitHub's servers have a brief hiccup (5xx or a dropped connection).
+async function j(path) {
+  const waits = [1500, 3000, 6000, 10000];
+  for (let i = 0; ; i++) {
+    let r;
+    try { r = await fetch(path, {cache: "no-cache"}); }
+    catch (e) { if (i < waits.length) { await new Promise(ok => setTimeout(ok, waits[i])); continue; } throw e; }
+    if (r.ok) return r.json();
+    if (r.status >= 500 && i < waits.length) { await new Promise(ok => setTimeout(ok, waits[i])); continue; }
+    throw new Error(path + " " + r.status);
+  }
+}
+const LOADING = `<div class="loader" role="status" aria-live="polite"><div class="lbar"><i></i></div><p class="lmain">Your request is under consideration.</p><p class="lsub" >Gathering the filings…</p></div>`;
+const SUBLINES = ["Gathering the filings…", "Reviewing the record…", "Taking this under advisement…", "Pending further review…"];
+let subTimer = null;
+function startLoader() {
+  let k = 0; clearInterval(subTimer);
+  subTimer = setInterval(() => { const el = document.querySelector(".lsub"); if (!el) { clearInterval(subTimer); return; } k = (k + 1) % SUBLINES.length; el.textContent = SUBLINES[k]; }, 2200);
+}
+async function load() {
+  const [meta, dk, watch, feed, news, dates] = await Promise.all([
+    j("data/meta.json"), j("data/dockets.json"), j("data/watch.json").catch(() => []),
+    j("data/feed.json").catch(() => []), j("data/news.json").catch(() => []), j("data/dates.json").catch(() => [])]);
+  const cols = dk.cols;
+  D.meta = meta; D.watch = watch; D.feed = feed; D.news = news; D.dates = dates;
+  D.rows = dk.rows.map(r => Object.fromEntries(cols.map((c, i) => [c, r[i]])));
+  D.byId = new Map(D.rows.map(r => [r.id, r]));
+  $("#upd").textContent = meta.updated ? `updated ${md(meta.updated.slice(0,10))}, ${meta.updated.slice(11,16)}` : "";
+}
+
+function stageBar(s) {
+  const k = STAGES.indexOf(s);
+  return `<div class="stagebar" title="Estimated stage: ${esc(s)}">${STAGES.map((_, i) => `<i class="${i <= k ? "on" : ""}"></i>`).join("")}</div>`;
+}
+
+// ------------------------------------------------------------ overview
+function card(c) {
+  const r = Object.fromEntries(["id","number","title","petitioner","industry","type","opened","closed","last","filings","stage","last_dpu"].map((k, i) => [k, c.row[i]]));
+  const ld = r.last_dpu;
+  return `<article class="card">
+    <div class="hd"><span>${tab(r.number, r.id)} ${starBtn(r.id)}</span><div class="meta">${esc([r.industry, r.type].filter(Boolean).join(" · "))}<br>${r.closed ? "Closed " + mdy(r.closed) : esc(r.stage)}</div></div>
+    <h3><a href="#d/${r.id}">${esc(c.short || r.title)}</a></h3>
+    ${c.short ? `<div class="small muted" style="margin:-4px 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(r.title)}</div>` : ""}
+    ${stageBar(r.stage)}
+    ${ld ? `<div class="status"><b>Last DPU action:</b> ${esc(ld[1])}, ${md(ld[0])}${ld[2] ? ` — ${esc(ld[2].slice(0, 110))}${ld[2].length > 110 ? "…" : ""}` : ""}</div>` : ""}
+    ${(c.next || []).map(n => `<div class="status next"><b>Coming up:</b> ${mdy(n.date)} — ${esc(n.what)}</div>`).join("")}
+    <div class="lab">Latest filings</div>
+    <ul class="flist">${c.recent.map(f => `<li><span class="d">${md(f[0])}</span><span>${esc(f[1] || "Filing")} · ${esc(f[2])}</span></li>`).join("") || '<li><span></span><span class="muted">No filings yet</span></li>'}</ul>
+    <div class="ft"><span>${r.filings} filings · last ${ago(r.last)}</span><a href="#d/${r.id}">Full docket →</a></div>
+  </article>`;
+}
+
+function latestBlock() {
+  if (!D.feed.length) return section("latest", "Since yesterday", "", '<p class="empty">No recent activity recorded yet.</p>');
+  const newest = D.feed[0].date;
+  const since = new Date(Date.now() - 864e5 * 1.6).toISOString().slice(0, 10);
+  const items = D.feed.filter(e => e.date >= (newest < since ? newest : since));
+  const label = newest < since ? `Most recent activity, ${mdy(newest)}` : "Since yesterday";
+  const order = ["order", "new", "appeal", "notice", "memo", "approval"];
+  const boxes = order.map(c => [c, items.filter(e => e.cat === c)]).filter(([, l]) => l.length);
+  return section("latest", label, `${items.length} item${items.length === 1 ? "" : "s"}`, `
+    <div class="latest">${boxes.map(([c, l]) => `<div class="lbox"><h3>${cat(c)}<span class="muted">${l.length}</span></h3><ul>
+      ${l.slice(0, 6).map(e => `<li>${tab(e.number, e.id)} ${esc(e.title.slice(0, 140))}${e.title.length > 140 ? "…" : ""}
+        <div class="small muted">${esc(e.filer)}${e.date !== newest ? " · " + md(e.date) : ""}</div></li>`).join("")}
+      </ul>${l.length > 6 ? `<a class="more" href="#activity/${c}">All ${l.length} →</a>` : ""}</div>`).join("") || '<p class="empty">Nothing yet today.</p>'}</div>`);
+}
+
+// Cards for the dockets in one of your lists, built from each docket's detail file.
+async function listCards(ids) {
+  ids = ids.filter(id => D.byId.has(id));
+  const today = new Date().toISOString().slice(0, 10);
+  const details = await Promise.all(ids.map(id => j(`data/d/${id}.json`).catch(() => null)));
+  return ids.map((id, i) => {
+    const r = D.byId.get(id), d = details[i];
+    return {row: ["id","number","title","petitioner","industry","type","opened","closed","last","filings","stage","last_dpu"].map(k => r[k]),
+      short: shortName(id), recent: d ? d.filings.slice(0, 5).map(f => [f[0], f[2], f[1], f[3]]) : [],
+      next: D.dates.filter(x => x.number === (r.number || "").toUpperCase() && x.date >= today).slice(0, 2)};
+  }).sort((a, b) => (b.row[8] || "").localeCompare(a.row[8] || ""));
+}
+
+let gsel = "all", managing = false;
+// Collapsible sections; what you collapse is remembered in this browser.
+const CKEY = "dpumonitor:collapsed";
+function getCollapsed() { try { return JSON.parse(localStorage.getItem(CKEY) || "[]"); } catch { return []; } }
+function section(key, title, small, body) {
+  const closed = getCollapsed().includes(key);
+  return `<details class="sec" data-sec="${key}" ${closed ? "" : "open"}><summary><h2>${title}${small ? ` <small>${small}</small>` : ""}</h2></summary>${body}</details>`;
+}
+function wireSections() {
+  document.querySelectorAll("details.sec").forEach(d => d.addEventListener("toggle", () => {
+    const set = new Set(getCollapsed());
+    d.open ? set.delete(d.dataset.sec) : set.add(d.dataset.sec);
+    try { localStorage.setItem(CKEY, JSON.stringify([...set])); } catch {}
+  }));
+}
+
+// Every filing in your watchlisted dockets from the last `days` days, newest first.
+async function watchUpdates(days) {
+  const ids = getStars().filter(id => D.byId.has(id));
+  const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+  const details = await Promise.all(ids.map(id => j(`data/d/${id}.json`).catch(() => null)));
+  const out = [];
+  details.forEach((d, i) => { if (!d) return;
+    d.filings.forEach(f => { if (f[0] >= since) out.push({date: f[0], id: ids[i], number: d.number, type: f[2], filer: f[1], title: f[3], file: f[4][0] || null, cat: f[5], short: shortName(ids[i]) || d.title}); }); });
+  return out.sort((a, b) => b.date.localeCompare(a.date) || a.number.localeCompare(b.number));
+}
+function updateRows(list) {
+  let out = "", day = "";
+  for (const e of list) {
+    if (e.date !== day) { day = e.date; out += `<div class="fday">${mdy(day)} · ${ago(day)}</div>`; }
+    out += `<div class="frow"><div>${tab(e.number, e.id)}</div><div>${e.cat ? cat(e.cat) : `<span class="cat plain">${esc(e.type || "Filing")}</span>`}</div><div>
+      <div class="t">${e.file ? `<a href="${esc(e.file[1])}" target="_blank" rel="noopener">${esc(e.title || e.type)}</a>` : esc(e.title || e.type)}</div>
+      <div class="s">${esc(e.type)}${e.filer ? " · " + esc(e.filer) : ""} — ${esc(e.short.slice(0, 110))}${e.short.length > 110 ? "…" : ""}</div></div></div>`;
+  }
+  return `<div class="feed">${out}</div>`;
+}
+
+async function viewHome() {
+  const m = D.meta;
+  let h = "";
+  if (!m.seed_done) h += `<div class="banner"><b>Still building.</b> The first runs read the whole File Room a few thousand dockets at a time. ${m.dockets || 0} dockets so far; this finishes on its own within about a day.</div>`;
+  if (D.news.length) h += section("news", "In the news", "headlines and links only", `
+    <div class="lbox"><ul class="newslist">${D.news.slice(0, 6).map(n =>
+      `<li><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="small muted">${esc(n.source)} · ${md(n.date)}</span></li>`).join("")}</ul>
+      ${D.news.length > 6 ? `<details><summary class="small" style="cursor:pointer;margin-top:6px">${D.news.length - 6} more</summary><ul class="newslist">${D.news.slice(6, 40).map(n =>
+        `<li><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="small muted">${esc(n.source)} · ${md(n.date)}</span></li>`).join("")}</ul></details>` : ""}</div>`);
+  h += latestBlock();
+
+  // Your watchlist: only what's new
+  const stars = getStars();
+  if (!stars.length) {
+    h += section("wl", "My watchlist", "", `<div class="empty-card">Click the ☆ next to any docket to add it to <a href="#watchlist">your watchlist</a>. New filings in those dockets will show here. Your watchlist is saved in this browser only.</div>`);
+  } else {
+    const ups = await watchUpdates(7);
+    h += section("wl", "My watchlist: new this week", `${ups.length} filing${ups.length === 1 ? "" : "s"} in ${stars.length} docket${stars.length === 1 ? "" : "s"} · <a href="#watchlist">see all my dockets</a>`,
+      ups.length ? updateRows(ups.slice(0, 40)) + (ups.length > 40 ? `<p class="small muted">Showing the 40 newest. <a href="#watchlist">Open your watchlist</a> for the rest.</p>` : "")
+                 : `<div class="feed"><p class="empty">Nothing new in your watchlist in the past 7 days.</p></div>`);
+  }
+
+  const recentFeed = D.feed.filter(e => e.cat !== "new").slice(0, 25);
+  h += section("act", "DPU activity", `orders, notices, hearing officer memos, approvals, appeals · <a href="#activity">see all</a>`, feedList(recentFeed));
+  const nd = D.feed.filter(e => e.cat === "new").slice(0, 12);
+  if (nd.length) h += section("newd", "New dockets", `<a href="#activity/new">see all</a>`, feedList(nd));
+  $("#main").innerHTML = h;
+  wireSections();
+  wireStars($("#main"), () => viewHome());
+}
+
+async function viewWatchlist() {
+  const s = getL(), all = getStars();
+  if (gsel !== "all" && !s.lists.some(l => l.id === gsel)) gsel = "all";
+  let h = `<h1>My watchlist</h1><p class="muted">Saved in this browser only. Nobody else can see it.</p>`;
+  if (!s.lists.length || !all.length && s.lists.length <= 1) {
+    h += `<div class="empty-card"><b>Build your own watchlist.</b> Click the ☆ next to any docket number (in Activity, in All dockets, or on a docket's page).
+      Put it in a list, make new lists as you go (for example "Rate cases" or "Gas transition"), and give dockets your own short names.</div>`;
+  } else {
+    const ids = gsel === "all" ? all : s.lists.find(l => l.id === gsel).ids;
+    const cards = await listCards(ids);
+    h += `<div class="groups"><button class="chip ${gsel === "all" ? "on" : ""}" data-g="all">All<span class="n">${all.length}</span></button>
+        ${s.lists.map(l => `<button class="chip ${gsel === l.id ? "on" : ""}" data-g="${l.id}">${esc(l.name)}<span class="n">${l.ids.length}</span></button>`).join("")}
+        <button class="chip ghost" id="manage" aria-expanded="${managing}">${managing ? "Done" : "Edit lists"}</button></div>
+      ${managing ? manageBlock(s) : ""}
+      <div class="cards" id="cards">${cards.map(card).join("") || '<p class="empty">No dockets in this list yet. Use the ☆ on any docket to add one.</p>'}</div>`;
+  }
+  $("#main").innerHTML = h;
+  document.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { gsel = b.dataset.g; viewWatchlist(); });
+  if ($("#manage")) $("#manage").onclick = () => { managing = !managing; viewWatchlist(); };
+  wireManage();
+  wireStars($("#main"), () => viewWatchlist());
+}
+
+function manageBlock(s) {
+  return `<div class="manage">
+    ${s.lists.map((l, i) => `<div class="mrow"><input value="${esc(l.name)}" data-rename="${l.id}" aria-label="List name">
+      <span class="small muted">${l.ids.length} docket${l.ids.length === 1 ? "" : "s"}</span>
+      <button class="btn q sm" data-up="${l.id}" ${i ? "" : "disabled"} aria-label="Move up">↑</button>
+      <button class="btn q sm" data-del="${l.id}">Delete list</button></div>`).join("")}
+    <div class="mrow"><input id="mnew" placeholder="New list name" aria-label="New list name"><button class="btn sm" id="madd">Add list</button></div>
+    <div class="mrow" style="margin-top:6px"><button class="btn q sm" id="moveL">Move to another device</button><span class="small muted" id="moved"></span></div>
+    <p class="small muted" style="margin:6px 0 0">Deleting a list keeps its dockets in your other lists. Clearing your browser data erases your lists; the "Move to another device" link also works as a backup.</p>
+  </div>`;
+}
+function wireManage() {
+  document.querySelectorAll("[data-rename]").forEach(inp => inp.onchange = () => {
+    const s = getL(); const l = s.lists.find(x => x.id === inp.dataset.rename); if (l && inp.value.trim()) { l.name = inp.value.trim(); saveL(s); viewWatchlist(); }
+  });
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+    const s = getL(); const l = s.lists.find(x => x.id === b.dataset.del);
+    if (l && confirm(`Delete the list "${l.name}"?`)) { s.lists = s.lists.filter(x => x !== l); saveL(s); viewWatchlist(); }
+  });
+  document.querySelectorAll("[data-up]").forEach(b => b.onclick = () => {
+    const s = getL(); const i = s.lists.findIndex(x => x.id === b.dataset.up);
+    if (i > 0) { [s.lists[i - 1], s.lists[i]] = [s.lists[i], s.lists[i - 1]]; saveL(s); viewWatchlist(); }
+  });
+  const add = () => { const v = $("#mnew").value.trim(); if (!v) return; const s = getL(); s.lists.push({id: newId(), name: v, ids: []}); saveL(s); viewWatchlist(); };
+  if ($("#madd")) { $("#madd").onclick = add; $("#mnew").onkeydown = e => { if (e.key === "Enter") add(); }; }
+  if ($("#moveL")) $("#moveL").onclick = async () => {
+    const s = getL();
+    const packed = btoa(unescape(encodeURIComponent(JSON.stringify({lists: s.lists.map(l => ({name: l.name, ids: l.ids})), names: s.names}))))
+      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const link = location.href.split("#")[0] + "#import/" + packed;
+    try { await navigator.clipboard.writeText(link); $("#moved").textContent = "Link copied. Open it on the other device and confirm. Anyone with the link could see your lists, so send it only to yourself."; }
+    catch { prompt("Copy this link and open it on the other device:", link); }
+  };
+}
+
+function viewImport(code) {
+  let incoming = null;
+  try {
+    if (/^[\d,]+$/.test(code || "")) incoming = {lists: [{name: "My dockets", ids: code.split(",").map(Number)}], names: {}};
+    else incoming = JSON.parse(decodeURIComponent(escape(atob((code || "").replace(/-/g, "+").replace(/_/g, "/")))));
+  } catch { incoming = null; }
+  if (!incoming || !Array.isArray(incoming.lists)) { $("#main").innerHTML = "<h1>This link could not be read</h1><p>Copy it again from the other device.</p>"; return; }
+  incoming.lists.forEach(l => l.ids = (l.ids || []).map(Number).filter(id => D.byId.has(id)));
+  $("#main").innerHTML = `<h1>Add these lists to this browser</h1>
+    ${incoming.lists.map(l => `<p><b>${esc(l.name)}</b> (${l.ids.length}): ${l.ids.map(id => tab(D.byId.get(id).number, id)).join(" ")}</p>`).join("")}
+    <p class="muted">Lists with the same name are combined. Nothing is removed.</p>
+    <div class="actions"><button class="btn" id="imp">Add to this browser</button><a class="btn q" href="#">Cancel</a></div>`;
+  $("#imp").onclick = () => {
+    const s = getL();
+    incoming.lists.forEach(l => {
+      const have = s.lists.find(x => x.name.toLowerCase() === (l.name || "").toLowerCase());
+      if (have) have.ids = [...new Set([...have.ids, ...l.ids])];
+      else s.lists.push({id: newId(), name: l.name || "Imported", ids: l.ids});
+    });
+    Object.assign(s.names, incoming.names || {});
+    saveL(s); gsel = "all"; location.hash = "#watchlist";
+  };
+}
+
+function feedList(list) {
+  if (!list.length) return '<div class="feed"><p class="empty">Nothing in this period.</p></div>';
+  let out = "", day = "";
+  for (const e of list) {
+    if (e.date !== day) { day = e.date; out += `<div class="fday">${mdy(day)} · ${ago(day)}</div>`; }
+    const r = D.byId.get(e.id);
+    out += `<div class="frow"><div>${tab(e.number, e.id)}</div><div>${cat(e.cat)}</div><div>
+      <div class="t">${e.file ? `<a href="${esc(e.file[1])}" target="_blank" rel="noopener">${esc(e.title)}</a>` : esc(e.title)}</div>
+      <div class="s">${esc(e.cat === "new" ? (e.filer || "") : `${e.type}${e.filer ? " · " + e.filer : ""}`)}${r && e.cat !== "new" ? " — " + esc(r.title.slice(0, 120)) + (r.title.length > 120 ? "…" : "") : ""}</div></div></div>`;
+  }
+  return `<div class="feed">${out}</div>`;
+}
+
+function viewActivity(c) {
+  const sel = c || "";
+  const stars = new Set(getStars());
+  const list = D.feed.filter(e => !sel || (sel === "starred" ? stars.has(e.id) : e.cat === sel));
+  $("#main").innerHTML = `<h1>DPU activity</h1><p class="muted">The last 45 days, newest first. Party filings like comments and discovery appear on each docket's page.</p>
+    <div class="filters"><a class="chip ${sel ? "" : "on"}" href="#activity" style="text-decoration:none">All</a>
+    <a class="chip ${sel === "starred" ? "on" : ""}" href="#activity/starred" style="text-decoration:none">★ My watchlist<span class="n">${D.feed.filter(e => stars.has(e.id)).length}</span></a>
+    ${Object.keys(CATS).filter(k => k !== "dpu").map(k => `<a class="chip ${sel === k ? "on" : ""}" href="#activity/${k}" style="text-decoration:none">${esc(CATS[k])}<span class="n">${D.feed.filter(e => e.cat === k).length}</span></a>`).join("")}</div>
+    ${feedList(list.slice(0, 600))}`;
+}
+
+// ------------------------------------------------------------ all dockets
+function viewAll(q) {
+  q = q || "";
+  $("#main").innerHTML = `<h1>All dockets</h1>
+    <div class="fbar"><input id="aq" value="${esc(q)}" placeholder="Number, company, or topic">
+      <select id="aind"><option value="">All industries</option>${[...new Set(D.rows.map(r => r.industry).filter(Boolean))].sort().map(x => `<option>${esc(x)}</option>`).join("")}</select>
+      <select id="aopen"><option value="">Open and closed</option><option value="open">Open only</option></select>
+      <select id="asort"><option value="last">Latest activity</option><option value="opened">Newest opened</option></select></div>
+    <p class="small muted" id="acnt"></p><div class="wrapx" id="ares"></div>`;
+  const run = () => {
+    const terms = $("#aq").value.toLowerCase().split(/\s+/).filter(Boolean);
+    const ind = $("#aind").value, open = $("#aopen").value === "open", key = $("#asort").value;
+    let rows = D.rows.filter(r => (!ind || r.industry === ind) && (!open || !r.closed) &&
+      terms.every(t => `${r.number} ${r.title} ${r.petitioner} ${r.type}`.toLowerCase().includes(t)));
+    rows.sort((a, b) => (b[key] || "").localeCompare(a[key] || ""));
+    $("#acnt").textContent = `${rows.length.toLocaleString()} dockets${rows.length > 300 ? ", showing the first 300" : ""}`;
+    $("#ares").innerHTML = `<table class="list"><thead><tr><th></th><th>Docket</th><th>Title</th><th>Stage</th><th>Last activity</th></tr></thead><tbody>
+      ${rows.slice(0, 300).map(r => `<tr><td>${starBtn(r.id)}</td><td>${tab(r.number, r.id)}</td><td class="t"><a href="#d/${r.id}" style="color:inherit;text-decoration:none">${esc(r.title.slice(0, 200))}</a>
+        <div class="small muted">${esc(r.petitioner)}${r.industry ? " · " + esc(r.industry) : ""}</div></td>
+        <td class="small">${esc(r.stage)}</td><td class="small">${r.last ? mdy(r.last) : ""}</td></tr>`).join("")}</tbody></table>`;
+    wireStars($("#ares"));
+  };
+  ["aq", "aind", "aopen", "asort"].forEach(id => $("#" + id).addEventListener("input", run));
+  run();
+}
+
+// ------------------------------------------------------------ docket page
+async function viewDocket(id) {
+  $("#main").innerHTML = LOADING; startLoader();
+  let d;
+  try { d = await j(`data/d/${id}.json`); } catch { $("#main").innerHTML = '<p>This docket is not in the monitor yet.</p>'; return; }
+  const today = new Date().toISOString().slice(0, 10);
+  const up = D.dates.filter(x => x.number === d.number.toUpperCase() && x.date >= today);
+  const nFiles = d.filings.reduce((n, f) => n + f[4].length, 0);
+  const types = [...new Set(d.filings.map(f => f[2]).filter(Boolean))].sort();
+  $("#main").innerHTML = `
+    <div class="dhead"><span><span class="tab big">${esc(d.number)}</span> ${starBtn(d.id)}</span><div style="flex:1;min-width:260px">
+      <h1>${esc(d.title)}</h1><div class="muted">${esc(d.petitioner)}</div></div></div>
+    <div class="facts">
+      <div><span>Stage (est.)</span>${esc(d.stage)}</div>
+      <div><span>Opened</span>${mdy(d.opened) || "—"}</div>
+      <div><span>Closed</span>${d.closed ? mdy(d.closed) : "Open"}</div>
+      ${d.industry ? `<div><span>Industry</span>${esc(d.industry)}</div>` : ""}
+      ${d.type ? `<div><span>Type</span>${esc(d.type)}</div>` : ""}
+      ${d.hearing_officer ? `<div><span>Hearing officer</span>${esc(d.hearing_officer)}</div>` : ""}
+      <div><span>Filings</span>${d.filings.length} (${nFiles} files)</div>
+    </div>
+    ${stageBar(d.stage)}
+    <div class="actions">
+      <a class="btn" href="#index/${d.id}">Docket index</a>
+      <a class="btn q" href="https://eeaonline.eea.state.ma.us/dpu/fileroom/#/dockets/docket/${d.id}" target="_blank" rel="noopener">Open in the File Room</a>
+    </div>
+    ${d.related && d.related.length ? `<p class="small">Related dockets: ${d.related.map(n => { const r = D.rows.find(x => x.number === n); return r ? tab(n, r.id) : esc(n); }).join(" ")}</p>` : ""}
+    <div class="dgrid">
+      <aside class="side"><h3>Key dates</h3><ul class="tl">
+        ${up.map(x => `<li class="up"><div class="dt">${mdy(x.date)} · upcoming</div>${esc(x.what)}</li>`).join("")}
+        ${d.milestones.slice().reverse().map(x => `<li><div class="dt">${mdy(x.date)}</div>${esc(x.label)}${x.detail ? `<div class="x">${/^through \d{4}-\d\d-\d\d$/.test(x.detail) ? "through " + mdy(x.detail.slice(8)) : esc(x.detail)}</div>` : ""}</li>`).join("") || '<li>No milestones found.</li>'}
+      </ul></aside>
+      <section>
+        <div class="fbar"><input id="ff" placeholder="Filter filings by title, filer, or file name">
+          <select id="ft"><option value="">All filing types</option><option value="__dpu">DPU actions only</option>${types.map(t => `<option>${esc(t)}</option>`).join("")}</select></div>
+        <p class="small muted" id="fc"></p><div id="fl"></div>
+      </section>
+    </div>`;
+  const render = () => {
+    const t = $("#ff").value.toLowerCase(), ty = $("#ft").value;
+    const list = d.filings.filter(f => (!ty || (ty === "__dpu" ? f[5] && f[5] !== "appeal" : f[2] === ty)) &&
+      (!t || `${f[1]} ${f[2]} ${f[3]} ${f[4].map(x => x[0]).join(" ")}`.toLowerCase().includes(t)));
+    $("#fc").textContent = `${list.length} of ${d.filings.length} filings`;
+    $("#fl").innerHTML = list.slice(0, 500).map(f => `<div class="filing ${f[5] && f[5] !== "appeal" ? "dpu" : ""}">
+      <div class="d">${mdy(f[0])}</div><div>
+      <div class="t">${esc(f[3] || f[2])}</div>
+      <div class="w">${f[5] ? cat(f[5]) + " · " : ""}${esc(f[2])}${f[1] ? " · " + esc(f[1]) : ""}</div>
+      <div class="files">${f[4].map(x => `<a href="${esc(x[1])}" target="_blank" rel="noopener">${esc(x[0])}</a>`).join("")}</div></div></div>`).join("")
+      + (list.length > 500 ? '<p class="small muted">Showing the first 500. Use the filter to narrow.</p>' : "");
+  };
+  $("#ff").oninput = render; $("#ft").onchange = render; render();
+  wireStars($(".dhead"));
+}
+
+// ------------------------------------------------------------ docket index (one row per file)
+async function viewIndex(id) {
+  $("#main").innerHTML = LOADING; startLoader();
+  let d;
+  try { d = await j(`data/d/${id}.json`); } catch { $("#main").innerHTML = '<p>This docket is not in the monitor yet.</p>'; return; }
+  const rows = [];
+  d.filings.forEach(f => (f[4].length ? f[4] : [["(no file)", ""]]).forEach(x => rows.push({date: f[0], type: f[2], filer: f[1], title: f[3], name: x[0], url: x[1], dpu: !!(f[5] && f[5] !== "appeal")})));
+  const types = [...new Set(rows.map(r => r.type).filter(Boolean))].sort();
+  let sortKey = "date", asc = false;
+  $("#main").innerHTML = `
+    <p class="small"><a href="#d/${d.id}">← ${esc(d.number)} docket page</a></p>
+    <div class="dhead"><span class="tab big">${esc(d.number)}</span><div style="flex:1;min-width:260px">
+      <h1>Docket index</h1><div class="muted">${esc(d.title)}</div></div></div>
+    <div class="fbar" style="margin-top:16px"><input id="xf" placeholder="Filter by title, filer, or file name" aria-label="Filter">
+      <select id="xt" aria-label="Filing type"><option value="">All filing types</option><option value="__dpu">DPU actions only</option>${types.map(t => `<option>${esc(t)}</option>`).join("")}</select>
+      <button class="btn q" id="xdl">Download spreadsheet (.xlsx)</button></div>
+    <p class="small muted" id="xc"></p>
+    <div class="wrapx"><table class="list" id="xtab"><thead><tr>
+      <th><button class="sorth" data-k="date">Date</button></th><th><button class="sorth" data-k="type">Type</button></th>
+      <th><button class="sorth" data-k="filer">Filer</button></th><th>Title</th><th>File</th></tr></thead><tbody></tbody></table></div>`;
+  const shown = () => {
+    const t = $("#xf").value.toLowerCase(), ty = $("#xt").value;
+    return rows.filter(r => (!ty || (ty === "__dpu" ? r.dpu : r.type === ty)) &&
+      (!t || `${r.title} ${r.filer} ${r.name} ${r.type}`.toLowerCase().includes(t)))
+      .sort((a, b) => (asc ? 1 : -1) * String(a[sortKey] || "").localeCompare(String(b[sortKey] || "")));
+  };
+  const render = () => {
+    const list = shown();
+    $("#xc").textContent = `${list.length} of ${rows.length} files · ${d.filings.length} filings`;
+    $("#xtab tbody").innerHTML = list.slice(0, 2000).map(r => `<tr${r.dpu ? ' class="dpurow"' : ""}>
+      <td class="small" style="white-space:nowrap">${esc(r.date)}</td><td class="small">${esc(r.type)}</td><td class="small">${esc(r.filer)}</td>
+      <td>${esc(r.title)}</td><td class="small">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}</td></tr>`).join("");
+    document.querySelectorAll(".sorth").forEach(b => b.textContent = b.textContent.replace(/ [▲▼]$/, "") + (b.dataset.k === sortKey ? (asc ? " ▲" : " ▼") : ""));
+  };
+  $("#xf").oninput = render; $("#xt").onchange = render;
+  document.querySelectorAll(".sorth").forEach(b => b.onclick = () => { if (sortKey === b.dataset.k) asc = !asc; else { sortKey = b.dataset.k; asc = b.dataset.k !== "date"; } render(); });
+  render();
+  $("#xdl").onclick = async () => {
+    $("#xdl").disabled = true; $("#xdl").textContent = "Preparing…";
+    try {
+      if (!window.XLSX) await new Promise((ok, fail) => { const s = document.createElement("script");
+        s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
+      const list = shown();
+      const aoa = [[`D.P.U. ${d.number}: ${d.title}`], [`Docket index as of ${D.meta.updated || ""}. Source: Massachusetts DPU File Room.`], [],
+        ["Date", "Filing type", "Filer", "Title", "File (click to open)"]];
+      list.forEach(r => aoa.push([r.date, r.type, r.filer, r.title, r.name]));
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      list.forEach((r, i) => { const ref = XLSX.utils.encode_cell({r: i + 4, c: 4}); if (r.url && ws[ref]) ws[ref].l = {Target: r.url}; });
+      ws["!cols"] = [{wch: 11}, {wch: 26}, {wch: 34}, {wch: 80}, {wch: 50}];
+      ws["!autofilter"] = {ref: `A4:E${list.length + 4}`};
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Index");
+      XLSX.writeFile(wb, `DPU ${d.number.replace(/[^\w-]+/g, "_")} docket index.xlsx`);
+    } catch (e) { alert("The spreadsheet could not be made. Check your connection and try again."); }
+    $("#xdl").disabled = false; $("#xdl").textContent = "Download spreadsheet (.xlsx)";
+  };
+}
+
+// ------------------------------------------------------------ router
+async function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  const [v, ...rest] = h.split("/");
+  document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === (v || "home")));
+  if (v === "d") await viewDocket(rest[0]);
+  else if (v === "activity") viewActivity(rest[0]);
+  else if (v === "index") await viewIndex(rest[0]);
+  else if (v === "watchlist") await viewWatchlist();
+  else if (v === "import") viewImport(rest[0]);
+  else if (v === "all") viewAll(rest.join("/"));
+  else await viewHome();
+  $("#main").focus({preventScroll: true}); window.scrollTo(0, 0);
+}
+$("#sform").onsubmit = e => { e.preventDefault(); location.hash = "#all/" + encodeURIComponent($("#sq").value.trim()); };
+window.addEventListener("hashchange", route);
+startLoader();
+load().then(route).catch(e => { clearInterval(subTimer); $("#main").innerHTML = `<div class="loader"><p class="lmain">Pending further review.</p>
+  <p class="lsub">The data isn't available right now. Try again in a few minutes. If the monitor was just set up, the first update may still be running.</p>
+  <p class="small muted">(${esc(e.message)})</p></div>`; });
+</script>
+</body>
+</html>
